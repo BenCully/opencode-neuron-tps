@@ -1,9 +1,11 @@
 // What today's OpenCode tokens would cost at three published list prices.
 // Rates are USD per million tokens, standard tier, checked 2026-12-02.
-// Reasoning is billed as output. Cache write uses each vendor's default:
-// Terra's 30-minute write, Opus 5.5's 5-minute write, and Grok's input rate
-// because the xAI card has no separate write charge. xhigh is a Grok effort
-// level; it uses the same per-token rates as grok-4.7.
+// Each card is that model's highest reasoning effort: max on GPT-6.2 Sol and
+// Claude Opus 5.5, xhigh on Grok 4.7. Effort changes how many tokens a live
+// call spends. It does not change these per-token rates. Reasoning is billed
+// as output. Cache write uses each vendor's default: Sol's 30-minute write,
+// Opus 5.5's 5-minute write, and Grok's input rate because the xAI card has
+// no separate write charge.
 
 import { WIDTH } from "./meter.ts"
 
@@ -31,17 +33,17 @@ type Card = {
   long?: { above?: number; at?: number; rates: Rates }
 }
 
-export const TERRA: Card = {
-  label: "Terra 6.1",
-  short: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+export const SOL: Card = {
+  label: "Sol 6.2 max",
+  short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   long: {
     above: 272_000,
-    rates: { input: 2, output: 7.5, cacheRead: 0.1, cacheWrite: 2.5 },
+    rates: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 },
   },
 }
 
 export const OPUS: Card = {
-  label: "Opus 5.5",
+  label: "Opus 5.5 max",
   short: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
 }
 
@@ -54,7 +56,7 @@ export const GROK: Card = {
   },
 }
 
-export const CARDS = [TERRA, OPUS, GROK] as const
+export const CARDS = [SOL, OPUS, GROK] as const
 
 export const EQUIV_HEADER = "if today ran on"
 

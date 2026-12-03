@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Sidebar neuron that shows OpenCode tokens per second by token type, and what today would cost on Terra 6.1, Opus 5.5, and Grok 4.7 xhigh.",
+  "description": "Sidebar neuron that shows OpenCode tokens per second by token type, and what today would cost on Sol 6.2 max, Opus 5.5 max, and Grok 4.7 xhigh.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BenCully/opencode-neuron-tps.git"
