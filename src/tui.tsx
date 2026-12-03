@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
-import { For, createMemo, createSignal } from "solid-js"
-import { loadEquivLines } from "./usage.ts"
+import { For, createEffect, createMemo, createSignal } from "solid-js"
+import { compactionLine, loadCompactionCount, loadEquivLines } from "./usage.ts"
 import {
   KINDS,
   beginStep,
@@ -28,7 +28,11 @@ export default Plugin.define({
     const [rev, setRev] = createSignal(0)
     const [phase, setPhase] = createSignal(0)
     const [equiv, setEquiv] = createSignal<string[]>([])
+    const [compactions, setCompactions] = createSignal<Record<string, number | undefined>>({})
     const bump = () => setRev((value) => value + 1)
+    let viewedSession = ""
+    let readingCompaction = false
+    let compactionAgain = ""
     let readingCost = false
     let readCostAgain = false
     const refreshCost = () => {
@@ -46,6 +50,30 @@ export default Plugin.define({
         } finally {
           readingCost = false
           if (readCostAgain) refreshCost()
+        }
+      })()
+    }
+    const refreshCompaction = (sessionID?: string) => {
+      const id = sessionID || viewedSession
+      if (!id) return
+      if (readingCompaction) {
+        compactionAgain = id
+        return
+      }
+      readingCompaction = true
+      void (async () => {
+        let current = id
+        try {
+          do {
+            const requested = current
+            compactionAgain = ""
+            const count = await loadCompactionCount(requested)
+            setCompactions((prev) => ({ ...prev, [requested]: count }))
+            current = compactionAgain
+          } while (current)
+        } finally {
+          readingCompaction = false
+          if (compactionAgain) refreshCompaction(compactionAgain)
         }
       })()
     }
@@ -84,6 +112,8 @@ export default Plugin.define({
       listen(ctx, "session.compaction.ended", (event) => {
         finishStep(sessionFor, event, bump)
         refreshCost()
+        const id = eventId(event)
+        if (id) refreshCompaction(id)
       }),
       listen(ctx, "session.compaction.failed", (event) => {
         finishStep(sessionFor, event, bump)
@@ -98,7 +128,10 @@ export default Plugin.define({
     ]
 
     const timer = setInterval(() => setPhase((value) => value + 1), TICK_MS)
-    const costTimer = setInterval(refreshCost, COST_MS)
+    const costTimer = setInterval(() => {
+      refreshCost()
+      refreshCompaction()
+    }, COST_MS)
     refreshCost()
 
     const unslot = ctx.ui.slot({
@@ -116,6 +149,13 @@ export default Plugin.define({
           now,
         )
         return paint(snap, phase())
+      })
+      const compact = createMemo(() => compactionLine(props.sessionID ? compactions()[props.sessionID] : undefined))
+      createEffect(() => {
+        const id = props.sessionID
+        if (!id) return
+        viewedSession = id
+        refreshCompaction(id)
       })
 
       return (
@@ -142,6 +182,12 @@ export default Plugin.define({
             )}
           </For>
           <box flexDirection="column" flexShrink={0} paddingTop={1}>
+            <text fg={colorFor(ctx.theme, "compact")} wrapMode="none" flexShrink={0}>
+              {compact()}
+            </text>
+            <text fg={colorFor(ctx.theme, "label")} wrapMode="none" flexShrink={0}>
+              {" "}
+            </text>
             <For each={equiv()}>
               {(line) => (
                 <text fg={colorFor(ctx.theme, "label")} wrapMode="none" flexShrink={0}>

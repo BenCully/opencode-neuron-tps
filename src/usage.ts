@@ -5,6 +5,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { dayStartMs, equivLines, unreadLines, type Usage } from "./cost.ts"
+import { WIDTH } from "./meter.ts"
 
 const SQL = `
 SELECT
@@ -27,8 +28,19 @@ type Row = {
   cache_write: number
 }
 
+const COMPACTION_SQL = `
+SELECT COUNT(*) AS n
+FROM session_message
+WHERE type = 'compaction'
+  AND session_id = ?
+  AND (
+    json_extract(data, '$.status') IS NULL
+    OR json_extract(data, '$.status') = 'completed'
+  )
+`
+
 type Handle = {
-  all: (sql: string, sinceMs: number) => Row[]
+  all: <T>(sql: string, ...params: Array<string | number>) => T[]
   close: () => void
 }
 
@@ -47,10 +59,42 @@ export async function readUsages(dbPath: string, sinceMs: number): Promise<Usage
   const open = await openDatabase()
   const db = open(dbPath)
   try {
-    return db.all(SQL, sinceMs).map(rowToUsage)
+    return db.all<Row>(SQL, sinceMs).map(rowToUsage)
   } finally {
     db.close()
   }
+}
+
+/** Completed compactions stored on this session since it was created. */
+export async function countCompactions(dbPath: string, sessionID: string): Promise<number> {
+  const open = await openDatabase()
+  const db = open(dbPath)
+  try {
+    const row = db.all<{ n: number }>(COMPACTION_SQL, sessionID)[0]
+    const count = Number(row?.n)
+    if (!Number.isFinite(count)) throw new Error("compaction count was not a number")
+    return count
+  } finally {
+    db.close()
+  }
+}
+
+export async function loadCompactionCount(sessionID: string): Promise<number | undefined> {
+  if (!sessionID) return undefined
+  const dbPath = opencodeDatabasePath()
+  if (!dbPath) return undefined
+  try {
+    return await countCompactions(dbPath, sessionID)
+  } catch {
+    return undefined
+  }
+}
+
+/** One sidebar line, WIDTH columns. Undefined means the count could not be read. */
+export function compactionLine(count: number | undefined): string {
+  if (count === undefined || !Number.isFinite(count)) return pair("compactions", "—")
+  const whole = Math.max(0, Math.floor(count))
+  return pair(whole === 1 ? "compaction" : "compactions", String(whole))
 }
 
 export async function loadEquivLines(now = Date.now()): Promise<string[]> {
@@ -89,7 +133,7 @@ async function openDatabase(): Promise<(dbPath: string) => Handle> {
     return (dbPath) => {
       const db = new mod.Database(dbPath, { readonly: true })
       return {
-        all: (sql, sinceMs) => db.query(sql).all(sinceMs),
+        all: (sql, ...params) => db.query(sql).all(...params) as never[],
         close: () => db.close(),
       }
     }
@@ -101,7 +145,7 @@ async function openDatabase(): Promise<(dbPath: string) => Handle> {
   return (dbPath) => {
     const db = new DatabaseSync(dbPath, { readOnly: true })
     return {
-      all: (sql, sinceMs) => db.prepare(sql).all(sinceMs) as Row[],
+      all: (sql, ...params) => db.prepare(sql).all(...params) as never[],
       close: () => db.close(),
     }
   }
@@ -115,6 +159,13 @@ function missingModule(error: unknown): boolean {
     code === "ERR_UNKNOWN_BUILTIN_MODULE" ||
     code === "ERR_UNSUPPORTED_ESM_URL_SCHEME"
   )
+}
+
+function pair(label: string, value: string): string {
+  const shown = value.length >= WIDTH ? value.slice(0, WIDTH) : value
+  const room = WIDTH - shown.length
+  const name = label.length >= room ? label.slice(0, Math.max(0, room)) : label
+  return name + " ".repeat(Math.max(0, WIDTH - name.length - shown.length)) + shown
 }
 
 function existsFile(candidate: string): boolean {

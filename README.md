@@ -13,7 +13,9 @@ Streams:
 
 The title row shows the overall tokens per second. Each timeline bar shows that stream's rate. Live rates are estimated from streamed text. After a step ends, input and cache use the provider counts, and the title can show the provider output plus reasoning rate.
 
-Under the timeline, three lines price the tokens OpenCode recorded today (local midnight through now, assistant steps and compactions) as if that same mix had been billed by:
+Under the timeline, one line counts completed compactions stored on the session you are viewing, from when that session was created. A failed compaction is not counted, and a child session has its own count. Reopening the TUI keeps the number, because it is read from the session history.
+
+Under that, three lines price the tokens OpenCode recorded today (local midnight through now, assistant steps and compactions) as if that same mix had been billed by:
 
 - **Terra 6.1** at GPT-6.1 Terra standard rates: $1 input, $0.05 cache read, $1.25 cache write, $5 output per million. A prompt over 272K tokens uses $2 / $0.10 / $2.50 / $7.50 for that step.
 - **Opus 5.5** at Claude Opus 5.5 standard rates: $4 input, $0.20 cache read, $5 cache write, $20 output per million.

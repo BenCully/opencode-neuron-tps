@@ -6,7 +6,7 @@ import test from "node:test"
 import { DatabaseSync } from "node:sqlite"
 import { EQUIV_HEADER, GROK, OPUS, TERRA, dayStartMs, equivLines, priceDay, priceUsage, unreadLines, type Usage } from "./cost.ts"
 import { WIDTH } from "./meter.ts"
-import { opencodeDatabasePath, readUsages } from "./usage.ts"
+import { compactionLine, countCompactions, opencodeDatabasePath, readUsages } from "./usage.ts"
 
 const ZERO: Usage = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
 
@@ -120,4 +120,37 @@ test("today's assistant and compaction rows are the usage, and an older row is n
   fs.mkdirSync(path.join(xdg, "opencode"), { recursive: true })
   fs.writeFileSync(path.join(xdg, "opencode", "opencode.db"), "")
   assert.equal(opencodeDatabasePath({ XDG_DATA_HOME: xdg }, home), path.join(xdg, "opencode", "opencode.db"))
+})
+
+test("a session's compaction count starts at the beginning and skips other sessions", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "neuron-compact-"))
+  const dbPath = path.join(dir, "opencode.db")
+  const db = new DatabaseSync(dbPath)
+  db.exec(`CREATE TABLE session_message (
+    id TEXT PRIMARY KEY,
+    session_id TEXT,
+    type TEXT,
+    time_created INTEGER,
+    data TEXT
+  )`)
+  const insert = db.prepare("INSERT INTO session_message (id, session_id, type, time_created, data) VALUES (?, ?, ?, ?, ?)")
+  const stamp = (status: string) => JSON.stringify({ status, tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } } })
+  insert.run("old", "ses-a", "compaction", 1, stamp("completed"))
+  insert.run("new", "ses-a", "compaction", Date.now(), stamp("completed"))
+  insert.run("failed", "ses-a", "compaction", Date.now(), stamp("failed"))
+  insert.run("child", "ses-b", "compaction", Date.now(), stamp("completed"))
+  insert.run("chat", "ses-a", "assistant", Date.now(), stamp("completed"))
+  db.close()
+
+  assert.equal(await countCompactions(dbPath, "ses-a"), 2)
+  assert.equal(await countCompactions(dbPath, "ses-b"), 1)
+  assert.equal(await countCompactions(dbPath, "ses-missing"), 0)
+
+  for (const line of [compactionLine(undefined), compactionLine(0), compactionLine(1), compactionLine(12)]) {
+    assert.equal(line.length, WIDTH)
+  }
+  assert.match(compactionLine(undefined), /^compactions\s+—$/)
+  assert.match(compactionLine(0), /^compactions\s+0$/)
+  assert.match(compactionLine(1), /^compaction\s+1$/)
+  assert.match(compactionLine(12), /^compactions\s+12$/)
 })
