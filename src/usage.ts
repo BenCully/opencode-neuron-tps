@@ -4,7 +4,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { dayStartMs, equivLines, unreadLines, type Usage } from "./cost.ts"
+import { dayStartMs, EQUIV_HEADER, equivLines, SINCE_HEADER, unreadLines, type Usage } from "./cost.ts"
 import { WIDTH } from "./meter.ts"
 
 const SQL = `
@@ -33,15 +33,49 @@ SELECT COUNT(*) AS n
 FROM session_message
 WHERE type = 'compaction'
   AND session_id = ?
+  AND time_created >= ?
   AND (
     json_extract(data, '$.status') IS NULL
     OR json_extract(data, '$.status') = 'completed'
   )
 `
 
+const SINCE_FILE = "neuron-tps-since"
+
 type Handle = {
   all: <T>(sql: string, ...params: Array<string | number>) => T[]
   close: () => void
+}
+
+/** Milliseconds written in ~/.config/opencode/neuron-tps-since. Missing or invalid means no reset. */
+export function statsSincePath(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
+  const root = env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode") : path.join(home, ".config", "opencode")
+  return path.join(root, SINCE_FILE)
+}
+
+export function readStatsSince(
+  env: NodeJS.ProcessEnv = process.env,
+  home = os.homedir(),
+  read: (file: string, encoding: "utf8") => string = fs.readFileSync,
+): number | undefined {
+  try {
+    const value = Number(read(statsSincePath(env, home), "utf8").trim())
+    if (!Number.isFinite(value) || value < 0) return undefined
+    return value
+  } catch {
+    return undefined
+  }
+}
+
+/** Cost rows start at local midnight, or later when a reset timestamp is set. */
+export function usageSinceMs(now = Date.now(), resetAt?: number): number {
+  const start = dayStartMs(now)
+  if (resetAt === undefined || resetAt <= start) return start
+  return resetAt
+}
+
+export function usageHeader(now = Date.now(), resetAt?: number): string {
+  return usageSinceMs(now, resetAt) > dayStartMs(now) ? SINCE_HEADER : EQUIV_HEADER
 }
 
 export function opencodeDatabasePath(
@@ -65,12 +99,12 @@ export async function readUsages(dbPath: string, sinceMs: number): Promise<Usage
   }
 }
 
-/** Completed compactions stored on this session since it was created. */
-export async function countCompactions(dbPath: string, sessionID: string): Promise<number> {
+/** Completed compactions stored on this session at or after `sinceMs`. */
+export async function countCompactions(dbPath: string, sessionID: string, sinceMs = 0): Promise<number> {
   const open = await openDatabase()
   const db = open(dbPath)
   try {
-    const row = db.all<{ n: number }>(COMPACTION_SQL, sessionID)[0]
+    const row = db.all<{ n: number }>(COMPACTION_SQL, sessionID, sinceMs)[0]
     const count = Number(row?.n)
     if (!Number.isFinite(count)) throw new Error("compaction count was not a number")
     return count
@@ -84,7 +118,7 @@ export async function loadCompactionCount(sessionID: string): Promise<number | u
   const dbPath = opencodeDatabasePath()
   if (!dbPath) return undefined
   try {
-    return await countCompactions(dbPath, sessionID)
+    return await countCompactions(dbPath, sessionID, readStatsSince() ?? 0)
   } catch {
     return undefined
   }
@@ -101,8 +135,10 @@ export async function loadEquivLines(now = Date.now()): Promise<string[]> {
   const dbPath = opencodeDatabasePath()
   if (!dbPath) return unreadLines()
   try {
-    const steps = await readUsages(dbPath, dayStartMs(now))
-    return equivLines(steps)
+    const resetAt = readStatsSince()
+    const since = usageSinceMs(now, resetAt)
+    const steps = await readUsages(dbPath, since)
+    return equivLines(steps, usageHeader(now, resetAt))
   } catch {
     return unreadLines()
   }

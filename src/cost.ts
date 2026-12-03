@@ -59,6 +59,7 @@ export const GROK: Card = {
 export const CARDS = [SOL, OPUS, GROK] as const
 
 export const EQUIV_HEADER = "if today ran on"
+export const SINCE_HEADER = "since reset"
 
 export function dayStartMs(now: number): number {
   const date = new Date(now)
@@ -85,8 +86,8 @@ export function priceDay(card: Card, steps: Usage[]): number {
 }
 
 /** One sidebar line per model, each exactly WIDTH columns. */
-export function equivLines(steps: Usage[]): string[] {
-  return [fit(EQUIV_HEADER), ...CARDS.map((card) => moneyLine(card.label, priceDay(card, steps)))]
+export function equivLines(steps: Usage[], header = EQUIV_HEADER): string[] {
+  return [fit(header), ...CARDS.map((card) => moneyLine(card.label, priceDay(card, steps)))]
 }
 
 export function unreadLines(): string[] {

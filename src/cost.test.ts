@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { DatabaseSync } from "node:sqlite"
-import { EQUIV_HEADER, GROK, OPUS, SOL, dayStartMs, equivLines, priceDay, priceUsage, unreadLines, type Usage } from "./cost.ts"
+import { EQUIV_HEADER, GROK, OPUS, SINCE_HEADER, SOL, dayStartMs, equivLines, priceDay, priceUsage, unreadLines, type Usage } from "./cost.ts"
 import { WIDTH } from "./meter.ts"
-import { compactionLine, countCompactions, opencodeDatabasePath, readUsages } from "./usage.ts"
+import { compactionLine, countCompactions, opencodeDatabasePath, readStatsSince, readUsages, usageHeader, usageSinceMs } from "./usage.ts"
 
 const ZERO: Usage = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
 
@@ -58,7 +58,6 @@ function shortSteps(kind: keyof Usage, total: number): Usage[] {
 }
 
 test("the equivalent-cost lines name the three models and stay one column wide", () => {
-  // Split the day into short prompts. One 49M-token row would be long-context instead.
   const steps = [
     ...shortSteps("input", 2_696_743),
     ...shortSteps("output", 242_938),
@@ -109,8 +108,10 @@ test("today's assistant and compaction rows are the usage, and an older row is n
   db.close()
 
   const steps = await readUsages(dbPath, dayStartMs(Date.now()))
-  assert.equal(steps.length, 2)
-  assert.equal(priceDay(SOL, steps), priceUsage(SOL, { input: 100, output: 20, reasoning: 0, cacheRead: 400, cacheWrite: 0 }) + priceUsage(SOL, { input: 5, output: 7, reasoning: 3, cacheRead: 0, cacheWrite: 9 }))
+  assert.deepEqual(steps, [
+    { input: 100, output: 20, reasoning: 0, cacheRead: 400, cacheWrite: 0 },
+    { input: 5, output: 7, reasoning: 3, cacheRead: 0, cacheWrite: 9 },
+  ])
 
   const home = path.join(dir, "home")
   fs.mkdirSync(path.join(home, ".local", "share", "opencode"), { recursive: true })
@@ -143,6 +144,7 @@ test("a session's compaction count starts at the beginning and skips other sessi
   db.close()
 
   assert.equal(await countCompactions(dbPath, "ses-a"), 2)
+  assert.equal(await countCompactions(dbPath, "ses-a", 2), 1)
   assert.equal(await countCompactions(dbPath, "ses-b"), 1)
   assert.equal(await countCompactions(dbPath, "ses-missing"), 0)
 
@@ -153,4 +155,33 @@ test("a session's compaction count starts at the beginning and skips other sessi
   assert.match(compactionLine(0), /^compactions\s+0$/)
   assert.match(compactionLine(1), /^compaction\s+1$/)
   assert.match(compactionLine(12), /^compactions\s+12$/)
+})
+
+test("a reset timestamp starts the cost lines after local midnight", () => {
+  const now = new Date(2026, 11, 2, 15, 4, 5, 9).getTime()
+  const start = dayStartMs(now)
+  assert.equal(usageSinceMs(now, undefined), start)
+  assert.equal(usageHeader(now, undefined), EQUIV_HEADER)
+  assert.equal(usageSinceMs(now, start - 1), start)
+  const resetAt = start + 3_600_000
+  assert.equal(usageSinceMs(now, resetAt), resetAt)
+  assert.equal(usageHeader(now, resetAt), SINCE_HEADER)
+  for (const line of equivLines([], SINCE_HEADER)) assert.equal(line.length, WIDTH)
+  assert.equal(equivLines([], SINCE_HEADER)[0].trim(), SINCE_HEADER)
+})
+
+test("the reset file is a millisecond timestamp under the opencode config dir", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "neuron-since-"))
+  const home = path.join(dir, "home")
+  const config = path.join(home, ".config", "opencode")
+  fs.mkdirSync(config, { recursive: true })
+  assert.equal(readStatsSince({}, home), undefined)
+  fs.writeFileSync(path.join(config, "neuron-tps-since"), "1796270000000\n")
+  assert.equal(readStatsSince({}, home), 1_796_270_000_000)
+  fs.writeFileSync(path.join(config, "neuron-tps-since"), "nope\n")
+  assert.equal(readStatsSince({}, home), undefined)
+  const xdg = path.join(dir, "xdg")
+  fs.mkdirSync(path.join(xdg, "opencode"), { recursive: true })
+  fs.writeFileSync(path.join(xdg, "opencode", "neuron-tps-since"), "42\n")
+  assert.equal(readStatsSince({ XDG_CONFIG_HOME: xdg }, home), 42)
 })
