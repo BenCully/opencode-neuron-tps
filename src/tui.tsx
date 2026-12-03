@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import { For, createMemo, createSignal } from "solid-js"
+import { loadEquivLines } from "./usage.ts"
 import {
   KINDS,
   beginStep,
@@ -16,6 +17,7 @@ import {
 } from "./meter.ts"
 
 const TICK_MS = 120
+const COST_MS = 5000
 
 type ThemeColor = string | { r: number; g: number; b: number; a?: number }
 
@@ -25,7 +27,28 @@ export default Plugin.define({
     const sessions = new Map<string, Session>()
     const [rev, setRev] = createSignal(0)
     const [phase, setPhase] = createSignal(0)
+    const [equiv, setEquiv] = createSignal<string[]>([])
     const bump = () => setRev((value) => value + 1)
+    let readingCost = false
+    let readCostAgain = false
+    const refreshCost = () => {
+      if (readingCost) {
+        readCostAgain = true
+        return
+      }
+      readingCost = true
+      void (async () => {
+        try {
+          do {
+            readCostAgain = false
+            setEquiv(await loadEquivLines(Date.now()))
+          } while (readCostAgain)
+        } finally {
+          readingCost = false
+          if (readCostAgain) refreshCost()
+        }
+      })()
+    }
     const sessionFor = (id: string) => {
       let session = sessions.get(id)
       if (!session) {
@@ -50,10 +73,22 @@ export default Plugin.define({
         if (!id) return
         beginStep(sessionFor(id), Date.now())
       }),
-      listen(ctx, "session.step.ended", (event) => finishStep(sessionFor, event, bump)),
-      listen(ctx, "session.step.failed", (event) => finishStep(sessionFor, event, bump)),
-      listen(ctx, "session.compaction.ended", (event) => finishStep(sessionFor, event, bump)),
-      listen(ctx, "session.compaction.failed", (event) => finishStep(sessionFor, event, bump)),
+      listen(ctx, "session.step.ended", (event) => {
+        finishStep(sessionFor, event, bump)
+        refreshCost()
+      }),
+      listen(ctx, "session.step.failed", (event) => {
+        finishStep(sessionFor, event, bump)
+        refreshCost()
+      }),
+      listen(ctx, "session.compaction.ended", (event) => {
+        finishStep(sessionFor, event, bump)
+        refreshCost()
+      }),
+      listen(ctx, "session.compaction.failed", (event) => {
+        finishStep(sessionFor, event, bump)
+        refreshCost()
+      }),
       listen(ctx, "session.deleted", (event) => {
         const id = eventId(event)
         if (!id) return
@@ -63,6 +98,8 @@ export default Plugin.define({
     ]
 
     const timer = setInterval(() => setPhase((value) => value + 1), TICK_MS)
+    const costTimer = setInterval(refreshCost, COST_MS)
+    refreshCost()
 
     const unslot = ctx.ui.slot({
       prepend: "sidebar.content",
@@ -104,12 +141,22 @@ export default Plugin.define({
               </box>
             )}
           </For>
+          <box flexDirection="column" flexShrink={0} paddingTop={1}>
+            <For each={equiv()}>
+              {(line) => (
+                <text fg={colorFor(ctx.theme, "label")} wrapMode="none" flexShrink={0}>
+                  {line}
+                </text>
+              )}
+            </For>
+          </box>
         </box>
       )
     }
 
     return () => {
       clearInterval(timer)
+      clearInterval(costTimer)
       for (const stop of stops) stop()
       unslot()
     }
