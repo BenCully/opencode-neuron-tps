@@ -17,7 +17,7 @@ Under the timeline, one line counts completed compactions stored on the session 
 
 Under that, three lines price the tokens OpenCode recorded today (local midnight through now, assistant steps and compactions) as if that same mix had been billed by:
 
-To start both figures again from a moment, write that moment in milliseconds to `~/.config/opencode/neuron-tps-since` (`$XDG_CONFIG_HOME/opencode/neuron-tps-since` when `XDG_CONFIG_HOME` is set). The cost header changes to `since reset`. Delete the file to return to today's tokens and the session's full compaction count. The running sidebar picks the file up on its next read.
+To start both figures again from a moment, write that moment in milliseconds to `~/.config/opencode/neuron-tps-since` (`$XDG_CONFIG_HOME/opencode/neuron-tps-since` when `XDG_CONFIG_HOME` is set). The cost header changes to `Frontier (api price)`. Delete the file to return to today's tokens and the session's full compaction count. The running sidebar picks the file up on its next read.
 
 - **Sol 6.2 max** at GPT-6.2 Sol standard rates: $2 input, $0.10 cache read, $2.50 cache write, $10 output per million. A prompt over 272K tokens uses $4 / $0.20 / $5 / $15 for that step. max is the highest effort; the per-token price is the same at every GPT-6.2 Sol effort.
 - **Opus 5.5 max** at Claude Opus 5.5 standard rates: $4 input, $0.20 cache read, $5 cache write, $20 output per million. max is the highest effort; the per-token price is the same at every Opus 5.5 effort.

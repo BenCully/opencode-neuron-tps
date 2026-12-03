@@ -59,7 +59,7 @@ export const GROK: Card = {
 export const CARDS = [SOL, OPUS, GROK] as const
 
 export const EQUIV_HEADER = "if today ran on"
-export const SINCE_HEADER = "since reset"
+export const SINCE_HEADER = "Frontier (api price)"
 
 export function dayStartMs(now: number): number {
   const date = new Date(now)
@@ -85,9 +85,9 @@ export function priceDay(card: Card, steps: Usage[]): number {
   return total
 }
 
-/** One sidebar line per model, each exactly WIDTH columns. */
+/** One sidebar line per model, each exactly WIDTH columns. The header stays whole when it is longer than that. */
 export function equivLines(steps: Usage[], header = EQUIV_HEADER): string[] {
-  return [fit(header), ...CARDS.map((card) => moneyLine(card.label, priceDay(card, steps)))]
+  return [headerLine(header), ...CARDS.map((card) => moneyLine(card.label, priceDay(card, steps)))]
 }
 
 export function unreadLines(): string[] {
@@ -117,6 +117,11 @@ function formatUsd(usd: number): string {
   if (usd < 10_000) return `$${usd.toFixed(0)}`
   if (usd < 1_000_000) return `$${(usd / 1000).toFixed(1)}k`
   return `$${(usd / 1_000_000).toFixed(1)}m`
+}
+
+function headerLine(text: string): string {
+  if (text.length > WIDTH) return text
+  return text.padEnd(WIDTH)
 }
 
 function fit(text: string): string {

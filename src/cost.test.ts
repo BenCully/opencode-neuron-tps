@@ -166,8 +166,9 @@ test("a reset timestamp starts the cost lines after local midnight", () => {
   const resetAt = start + 3_600_000
   assert.equal(usageSinceMs(now, resetAt), resetAt)
   assert.equal(usageHeader(now, resetAt), SINCE_HEADER)
-  for (const line of equivLines([], SINCE_HEADER)) assert.equal(line.length, WIDTH)
-  assert.equal(equivLines([], SINCE_HEADER)[0].trim(), SINCE_HEADER)
+  const lines = equivLines([], SINCE_HEADER)
+  assert.equal(lines[0].trim(), SINCE_HEADER)
+  for (const line of lines.slice(1)) assert.equal(line.length, WIDTH)
 })
 
 test("the reset file is a millisecond timestamp under the opencode config dir", () => {
