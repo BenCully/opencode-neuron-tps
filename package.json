@@ -1,0 +1,16 @@
+{
+  "name": "opencode-neuron-tps",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sidebar neuron that shows OpenCode tokens per second by token type.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BenCully/opencode-neuron-tps.git"
+  },
+  "oc-plugin": ["tui"],
+  "exports": {
+    ".": "./src/tui.tsx",
+    "./tui": "./src/tui.tsx"
+  }
+}
