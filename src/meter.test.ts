@@ -26,6 +26,27 @@ test("fractional bytes add up to a token rate", () => {
   assert.equal(snap.live, true)
 })
 
+test("a live title rate wiggles a snake and a settled rate does not", () => {
+  const session = createSession()
+  record(session, "think", "x".repeat(80), 5000)
+  const snap = snapshot([session], 5200)
+  const marks = [0, 2, 4].map((phase) => frameLines(snap, phase)[0])
+  for (const line of marks) assert.equal([...line].length, WIDTH)
+  assert.equal(new Set(marks).size, 3)
+  assert.match(marks[0], /^NEURON\s+_\/\\_ /)
+  assert.match(marks[1], /^NEURON\s+\/\\_\/ /)
+  assert.match(marks[2], /^NEURON\s+\\_\/\\ /)
+  assert.match(marks[0], /tok\/s$/)
+
+  const quiet = createSession()
+  beginStep(quiet, 1000)
+  record(quiet, "decode", "abcdefgh", 1100)
+  endStep(quiet, { output: 40, reasoning: 10 }, 2100)
+  const settled = frameLines(snapshot([quiet], 9000), 4)[0]
+  assert.equal([...settled].length, WIDTH)
+  assert.match(settled, /^NEURON\s+50\.0 tok\/s$/)
+})
+
 test("a finished step keeps the provider rate after the stream goes quiet", () => {
   const session = createSession()
   beginStep(session, 1000)

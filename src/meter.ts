@@ -359,7 +359,7 @@ export function paint(snap: Snapshot, phase: number): Run[][] {
   writeLabel(grid, 6, 0, "input", snap.hot.input ? "input" : "label")
   writeLabel(grid, 6, WIDTH - 5, "cache", snap.hot.cache ? "cache" : "label")
 
-  const rows = [titleRow(snap), dividerRow(), ...grid.map(compress)]
+  const rows = [titleRow(snap, phase), dividerRow(), ...grid.map(compress)]
   rows.push([{ text: " ".repeat(WIDTH), role: "idle" }])
   for (const kind of KINDS) rows.push(barRow(kind, snap.levels[kind], snap.byKind[kind]))
   rows.push(axisRow())
@@ -421,16 +421,24 @@ function dividerRow(): Run[] {
   return [{ text: "─".repeat(WIDTH), role: "label" }]
 }
 
-function titleRow(snap: Snapshot): Run[] {
+/** One wave, shifted. Each pose is four columns, so the digits stay put. */
+const SNAKE = ["_/\\_", "/\\_/", "\\_/\\"]
+
+function titleRow(snap: Snapshot, phase: number): Run[] {
   const value = snap.live && snap.rate > 0 ? snap.rate : snap.exact?.rate
   const estimated = Boolean(snap.live && snap.rate > 0)
-  const body = !value || value <= 0 ? "idle" : `${estimated ? "~" : ""}${trimRate(value)} tok/s`
+  const body = !value || value <= 0 ? "idle" : `${estimated ? estimateMark(phase) : ""}${trimRate(value)} tok/s`
   const gap = WIDTH - "NEURON".length - body.length
   return [
     { text: "NEURON", role: "soma", title: true },
     { text: " ".repeat(Math.max(1, gap)), role: "idle" },
     { text: body, role: estimated ? "rate" : value ? "soma" : "label" },
   ]
+}
+
+/** Hold each pose for two ticks of the 120ms clock. */
+function estimateMark(phase: number): string {
+  return `${SNAKE[Math.floor(Math.abs(phase) / 2) % SNAKE.length]} `
 }
 
 const BAR_GLYPH = ["·", "░", "▓", "█"]

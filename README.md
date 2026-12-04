@@ -11,7 +11,7 @@ Streams:
 - **tool** is tool-call arguments
 - **compact** is compaction
 
-The title row shows the overall tokens per second. Each timeline bar shows that stream's rate. Live rates are estimated from streamed text. After a step ends, input and cache use the provider counts, and the title can show the provider output plus reasoning rate.
+The title row shows the overall tokens per second. Each timeline bar shows that stream's rate. Live rates are estimated from streamed text. While that estimate is showing, a four-character snake wiggles in front of the title rate. After a step ends, the snake leaves, input and cache use the provider counts, and the title can show the provider output plus reasoning rate.
 
 Under the timeline, one line counts completed compactions stored on the session you are viewing, from when that session was created. A failed compaction is not counted, and a child session has its own count. Reopening the TUI keeps the number, because it is read from the session history.
 
