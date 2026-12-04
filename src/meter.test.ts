@@ -26,6 +26,17 @@ test("fractional bytes add up to a token rate", () => {
   assert.equal(snap.live, true)
 })
 
+test("the title is a neon rainbow that shifts across the letters", () => {
+  const snap = snapshot([createSession()], 0)
+  const letters = (phase: number) => paint(snap, phase)[0].filter((run) => run.title)
+  const first = letters(0)
+  const next = letters(1)
+  assert.equal(first.map((run) => run.text).join(""), "NEURON")
+  assert.equal(new Set(first.map((run) => run.fg)).size, 6)
+  assert.equal(next[0]?.fg, first[1]?.fg)
+  assert.equal(letters(6)[0]?.fg, first[0]?.fg)
+})
+
 test("a live title rate wiggles a snake and a settled rate does not", () => {
   const session = createSession()
   record(session, "think", "x".repeat(80), 5000)
@@ -58,6 +69,42 @@ test("a finished step keeps the provider rate after the stream goes quiet", () =
   assert.equal(snap.rate, 0)
 })
 
+function spread(lines: string[]): number {
+  let max = 0
+  for (let row = 0; row < lines.length; row++) {
+    const chars = [...lines[row]]
+    for (let col = 0; col < chars.length; col++) {
+      if (chars[col] === " " || chars[col] === "│") continue
+      max = Math.max(max, Math.abs(row - 2) + Math.abs(col - 4))
+    }
+  }
+  return max
+}
+
+test("the soma is a rotating sphere point cloud inside a fixed border", () => {
+  const session = createSession()
+  record(session, "think", "x".repeat(80), 5000)
+  const snap = snapshot([session], 5200)
+  const cloud = (phase: number) => {
+    const lines = frameLines(snap, phase)
+    const top = lines.findIndex((line) => line.includes("╭─────────╮"))
+    return lines.slice(top + 1, top + 6).map((line) => line.slice(9, 18))
+  }
+  const border = (phase: number) => frameLines(snap, phase).findIndex((line) => line.includes("╭─────────╮"))
+  const first = cloud(0).join("\n")
+  const later = cloud(5).join("\n")
+  assert.equal(border(0), border(5))
+  assert.equal(border(0), border(12))
+  assert.notEqual(first, later)
+  assert.match(first, /[*˚·]/)
+  assert.match(later, /[*˚·]/)
+  assert.ok(spread(cloud(20)) > spread(cloud(41)))
+  assert.equal(spread(cloud(41)), 0)
+  for (const line of cloud(0)) assert.equal([...line].length, 9)
+  const glow = paint(snap, 2).flat().find((run) => run.fg === "#ffb3ff")
+  assert.ok(glow)
+})
+
 test("the neuron frame stays one terminal column wide and the spark moves", () => {
   const session = createSession()
   record(session, "think", "x".repeat(80), 5000)
@@ -66,7 +113,6 @@ test("the neuron frame stays one terminal column wide and the spark moves", () =
   const later = frameLines(snap, 3)
   for (const line of first) assert.equal([...line].length, WIDTH)
   assert.notEqual(first.join("\n"), later.join("\n"))
-  assert.match(first.join("\n"), /[@Oo]/)
   const thinkRuns = paint(snap, 0).flat().filter((run) => run.role === "think")
   assert.ok(thinkRuns.length > 0)
 })

@@ -55,7 +55,7 @@ export type Snapshot = {
 }
 
 export type Role = Kind | "soma" | "idle" | "rate" | "label"
-export type Run = { text: string; role: Role; title?: boolean }
+export type Run = { text: string; role: Role; title?: boolean; fg?: string }
 
 const EMPTY_KIND = Object.fromEntries(KINDS.map((kind) => [kind, 0])) as Record<Kind, number>
 
@@ -269,16 +269,41 @@ function level(fraction: number): number {
   return 3
 }
 
-type Cell = { ch: string; role: Role }
+type Cell = { ch: string; role: Role; fg?: string; skip?: boolean }
 
-const SOMA = [
-  "╭───╮",
-  "│ @ │",
-  "╰───╯",
-]
-const SOMA_ORIGIN = { row: 5, col: 11 }
-const SOMA_PULSE = ["@", "O", "o", "O"]
-
+const SOMA_ROW = 3
+const SOMA_COL = 8
+const SOMA = ["╭─────────╮", "│         │", "│         │", "│         │", "│         │", "│         │", "╰─────────╯"]
+export const TICK_MS = 120
+const IMPLODE_MS = 5_000
+const IMPLODE_TICKS = Math.round(IMPLODE_MS / TICK_MS)
+const COLLAPSE_TICKS = 6
+const OPEN_TICKS = 6
+const CENTER_ROW = 6
+const CENTER_COL = 13
+const ROW_RADIUS = 2
+const COL_RADIUS = 4
+const SPHERE_COUNT = 24
+/** Unit sphere. x is columns, y is rows, z is depth toward the viewer. */
+const SPHERE: Array<[number, number, number]> = Array.from({ length: SPHERE_COUNT }, (_, index) => {
+  const y = 1 - (index / (SPHERE_COUNT - 1)) * 2
+  const ring = Math.sqrt(1 - y * y)
+  const theta = Math.PI * (3 - Math.sqrt(5)) * index
+  return [Math.cos(theta) * ring, y, Math.sin(theta) * ring]
+})
+/** Blown-out shades of the color the old circle used for that stream. */
+const FRY: Record<Role, readonly string[]> = {
+  think: ["#ff4dff", "#d000ff", "#ffb3ff"],
+  decode: ["#39ff14", "#00ff99", "#ccff00"],
+  tool: ["#ffe600", "#ff9a00", "#fff6a8"],
+  compact: ["#00f0ff", "#4d7cff", "#bfffff"],
+  input: ["#4da3ff", "#00d4ff", "#e0ecff"],
+  cache: ["#ff2d55", "#ff7a18", "#ffb4b8"],
+  soma: ["#ffffff", "#ffe600", "#ff4dff"],
+  idle: ["#ffffff"],
+  rate: ["#ffffff"],
+  label: ["#ffffff"],
+}
 /** Tip-to-soma cells. Each step is one row and one column at most, and stops against the soma. */
 const AXONS: Record<Kind, Array<[number, number]>> = {
   think: [
@@ -288,9 +313,6 @@ const AXONS: Record<Kind, Array<[number, number]>> = {
     [4, 5],
     [5, 6],
     [5, 7],
-    [5, 8],
-    [5, 9],
-    [5, 10],
   ],
   decode: [
     [1, 24],
@@ -299,9 +321,6 @@ const AXONS: Record<Kind, Array<[number, number]>> = {
     [4, 21],
     [5, 20],
     [5, 19],
-    [5, 18],
-    [5, 17],
-    [5, 16],
   ],
   tool: [
     [11, 2],
@@ -310,9 +329,6 @@ const AXONS: Record<Kind, Array<[number, number]>> = {
     [8, 5],
     [7, 6],
     [7, 7],
-    [7, 8],
-    [7, 9],
-    [7, 10],
   ],
   compact: [
     [11, 24],
@@ -321,25 +337,16 @@ const AXONS: Record<Kind, Array<[number, number]>> = {
     [8, 21],
     [7, 20],
     [7, 19],
-    [7, 18],
-    [7, 17],
-    [7, 16],
   ],
   input: [
     [6, 5],
     [6, 6],
     [6, 7],
-    [6, 8],
-    [6, 9],
-    [6, 10],
   ],
   cache: [
     [6, 21],
     [6, 20],
     [6, 19],
-    [6, 18],
-    [6, 17],
-    [6, 16],
   ],
 }
 
@@ -402,13 +409,54 @@ function glyphBetween(from: [number, number], to: [number, number]): string {
 function drawSoma(grid: Cell[][], snap: Snapshot, phase: number): void {
   const firing = KINDS.filter((kind) => snap.hot[kind]).sort((left, right) => snap.byKind[right] - snap.byKind[left])[0]
   const role: Role = firing ?? "soma"
-  const pulse = SOMA_PULSE[Math.abs(phase) % SOMA_PULSE.length]
   for (let row = 0; row < SOMA.length; row++) {
-    const line = SOMA[row].replace("@", pulse)
-    for (let col = 0; col < line.length; col++) {
-      grid[SOMA_ORIGIN.row + row][SOMA_ORIGIN.col + col] = { ch: line[col], role }
+    for (let col = 0; col < SOMA[row].length; col++) {
+      grid[SOMA_ROW + row][SOMA_COL + col] = { ch: SOMA[row][col], role }
     }
   }
+  const shades = FRY[role]
+  const fg = shades[Math.abs(phase) % shades.length] ?? shades[0]
+  const scale = cloudScale(phase)
+  const turned = SPHERE.map((point) => {
+    const [x, y, z] = rotateSphere(point, phase)
+    return [x * scale, y * scale, z] as [number, number, number]
+  }).sort((left, right) => left[2] - right[2])
+  for (const [x, y, z] of turned) {
+    const row = CENTER_ROW + Math.round(y * ROW_RADIUS)
+    const col = CENTER_COL + Math.round(x * COL_RADIUS)
+    if (row < CENTER_ROW - ROW_RADIUS || row > CENTER_ROW + ROW_RADIUS) continue
+    if (col < CENTER_COL - COL_RADIUS || col > CENTER_COL + COL_RADIUS) continue
+    const ch = z > 0.35 ? "*" : z > -0.15 ? "˚" : "·"
+    mark(grid, [row, col], ch, role, fg)
+  }
+}
+
+/** Full size for most of each 5 seconds, then a rush into the center, then it opens again. */
+function cloudScale(phase: number): number {
+  const tick = ((phase % IMPLODE_TICKS) + IMPLODE_TICKS) % IMPLODE_TICKS
+  if (tick < OPEN_TICKS) return ((tick + 1) / OPEN_TICKS) ** 2
+  const start = IMPLODE_TICKS - COLLAPSE_TICKS
+  if (tick < start) return 1
+  const t = (tick - start + 1) / COLLAPSE_TICKS
+  return 1 - t * t
+}
+
+/** Spin about the vertical axis, and tip about the horizontal one. */
+function rotateSphere(point: [number, number, number], phase: number): [number, number, number] {
+  const [x0, y0, z0] = point
+  const spin = phase * 0.45
+  const tip = phase * 0.18
+  const ys = Math.sin(spin)
+  const yc = Math.cos(spin)
+  const x1 = x0 * yc + z0 * ys
+  const z1 = -x0 * ys + z0 * yc
+  const ts = Math.sin(tip)
+  const tc = Math.cos(tip)
+  return [x1, y0 * tc - z1 * ts, y0 * ts + z1 * tc]
+}
+
+function mark(grid: Cell[][], at: [number, number], ch: string, role: Role, fg: string): void {
+  grid[at[0]][at[1]] = { ch, role, fg }
 }
 
 function writeLabel(grid: Cell[][], row: number, col: number, text: string, role: Role): void {
@@ -423,14 +471,23 @@ function dividerRow(): Run[] {
 
 /** One wave, shifted. Each pose is four columns, so the digits stay put. */
 const SNAKE = ["_/\\_", "/\\_/", "\\_/\\"]
+const TITLE = "NEURON"
+const NEON = ["#ff2d95", "#ff4d2d", "#ffe600", "#39ff14", "#00f0ff", "#b44dff"]
 
 function titleRow(snap: Snapshot, phase: number): Run[] {
   const value = snap.live && snap.rate > 0 ? snap.rate : snap.exact?.rate
   const estimated = Boolean(snap.live && snap.rate > 0)
   const body = !value || value <= 0 ? "idle" : `${estimated ? estimateMark(phase) : ""}${trimRate(value)} tok/s`
-  const gap = WIDTH - "NEURON".length - body.length
+  const gap = WIDTH - TITLE.length - body.length
+  const shift = Math.abs(phase) % NEON.length
+  const letters: Run[] = [...TITLE].map((letter, index) => ({
+    text: letter,
+    role: "soma",
+    title: true,
+    fg: NEON[(index + shift) % NEON.length],
+  }))
   return [
-    { text: "NEURON", role: "soma", title: true },
+    ...letters,
     { text: " ".repeat(Math.max(1, gap)), role: "idle" },
     { text: body, role: estimated ? "rate" : value ? "soma" : "label" },
   ]
@@ -478,9 +535,10 @@ function trimRate(value: number): string {
 function compress(cells: Cell[]): Run[] {
   const runs: Run[] = []
   for (const cell of cells) {
+    if (cell.skip) continue
     const last = runs[runs.length - 1]
-    if (last && last.role === cell.role) last.text += cell.ch
-    else runs.push({ text: cell.ch, role: cell.role })
+    if (last && last.role === cell.role && last.fg === cell.fg) last.text += cell.ch
+    else runs.push({ text: cell.ch, role: cell.role, fg: cell.fg })
   }
   return runs
 }

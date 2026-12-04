@@ -7,6 +7,7 @@ import {
   beginStep,
   createSession,
   endStep,
+  TICK_MS,
   paint,
   record,
   snapshot,
@@ -16,7 +17,6 @@ import {
   type Session,
 } from "./meter.ts"
 
-const TICK_MS = 120
 const COST_MS = 5000
 
 type ThemeColor = string | { r: number; g: number; b: number; a?: number }
@@ -166,21 +166,21 @@ export default Plugin.define({
                 <For each={row}>
                   {(run) =>
                     run.title ? (
-                      <text fg={colorFor(ctx.theme, run.role)} wrapMode="none" flexShrink={0} attributes={1 | 4}>
+                      <text fg={run.fg ?? colorFor(ctx.theme, run.role)} wrapMode="none" flexShrink={0} attributes={1 | 4}>
                         <strong>
                           <em>{run.text}</em>
                         </strong>
                       </text>
                     ) : (
-                      <text fg={colorFor(ctx.theme, run.role)} wrapMode="none" flexShrink={0}>
+                      <text fg={run.fg ?? colorFor(ctx.theme, run.role)} wrapMode="none" flexShrink={0}>
                         {run.text}
                       </text>
                     )
                   }
                 </For>
               </box>
-            )}
-          </For>
+              )}
+            </For>
           <box flexDirection="column" flexShrink={0} paddingTop={1}>
             <text fg={colorFor(ctx.theme, "compact")} wrapMode="none" flexShrink={0}>
               {compact()}

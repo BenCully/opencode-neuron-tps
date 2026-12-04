@@ -1,6 +1,6 @@
 # opencode-neuron-tps
 
-OpenCode v2 TUI plugin. It draws a neuron in the right sidebar and a five-minute timeline of token activity.
+OpenCode v2 TUI plugin. It draws a neuron in the right sidebar and a five-minute timeline of token activity. The soma is a point cloud of a sphere inside a fixed border. It spins and tips, nearer points are drawn brighter, and the cloud implodes into the center every 5 seconds before opening again. Its color is a blown-out shade of whichever stream is firing.
 
 Streams:
 
@@ -11,7 +11,7 @@ Streams:
 - **tool** is tool-call arguments
 - **compact** is compaction
 
-The title row shows the overall tokens per second. Each timeline bar shows that stream's rate. Live rates are estimated from streamed text. While that estimate is showing, a four-character snake wiggles in front of the title rate. After a step ends, the snake leaves, input and cache use the provider counts, and the title can show the provider output plus reasoning rate.
+The title is a shifting neon rainbow. The title row shows the overall tokens per second. Each timeline bar shows that stream's rate. Live rates are estimated from streamed text. While that estimate is showing, a four-character snake wiggles in front of the title rate. After a step ends, the snake leaves, input and cache use the provider counts, and the title can show the provider output plus reasoning rate.
 
 Under the timeline, one line counts completed compactions stored on the session you are viewing, from when that session was created. A failed compaction is not counted, and a child session has its own count. Reopening the TUI keeps the number, because it is read from the session history.
 
